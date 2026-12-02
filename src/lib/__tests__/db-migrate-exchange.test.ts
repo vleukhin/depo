@@ -110,6 +110,14 @@ describe("миграция CHECK по биржам и иконкам", () => {
     expect(await scalar("SELECT id FROM placements WHERE exchange = 'Bybit'")).toBe(5);
   });
 
+  it("принимает биржу Bitfinex и иконку bitfinex", async () => {
+    await db.execute(
+      "INSERT INTO placements (name, kind, chain, exchange, exchange_account, icon) " +
+        "VALUES ('Bitfinex спот', 'exchange', 'tron', 'Bitfinex', 'spot', 'bitfinex')",
+    );
+    expect(await scalar("SELECT id FROM placements WHERE exchange = 'Bitfinex'")).toBe(6);
+  });
+
   it("по-прежнему отвергает неизвестные биржу и иконку", async () => {
     await expect(
       db.execute("INSERT INTO placements (name, kind, exchange) VALUES ('x', 'exchange', 'Binance')"),

@@ -138,7 +138,7 @@ async function migrate(db: Client) {
       "SELECT date, 'tron', trx_amount FROM trx_snapshots",
   );
   // Новая сеть в CHAINS (последней — Arbitrum), биржа в EXCHANGES или иконка в
-  // PLACEMENT_ICONS (последней — Bybit): CHECK по колонке устарел. Идёт последним,
+  // PLACEMENT_ICONS (последней — Bitfinex): CHECK по колонке устарел. Идёт последним,
   // когда все колонки placements уже на месте.
   await rebuildIfCheckStale(db, "placements", placementsTable, [
     CHAIN_CHECK,
