@@ -85,6 +85,7 @@ git push origin master
    | `BITGET_API_KEY` / `BITGET_API_SECRET` / `BITGET_API_PASSPHRASE` | ключ Bitget (read-only; для вывода газа — с правом Withdraw) |
    | `BYBIT_API_KEY` / `BYBIT_API_SECRET` | read-only ключ Bybit (HMAC); без привязки к IP истекает через 90 дней |
    | `BYBIT_API_URL` | опционально — хост API для регионального аккаунта, напр. `https://api.bybit.eu` |
+   | `BITFINEX_API_KEY` / `BITFINEX_API_SECRET` | ключ Bitfinex с правом Wallets → Read; отдельный, только для Депо (nonce общий на ключ) |
    | `EXCHANGE_PROXY_URL` | опционально — прокси со статическим IP для бирж (см. «Статический IP…» ниже) |
    | `EXCHANGE_PROXY_CA` / `EXCHANGE_PROXY_SERVERNAME` | опционально — для HTTPS-прокси с самоподписанным сертификатом |
    | `CRON_SECRET` | случайная строка (`openssl rand -hex 32`) — авторизация ежедневного снимка (см. «Ежедневный снимок депо и газа» ниже) |
@@ -166,7 +167,7 @@ IP-allowlist требует, а ключ Bybit без привязки к IP и�
 статическим IP и вписывайте IP прокси в whitelist ключа.
 
 Приложение это уже поддерживает: задайте `EXCHANGE_PROXY_URL` — и **только** запросы к
-Bitget/KuCoin/Bybit пойдут через прокси (TronGrid, EVM-RPC, Etherscan, Telegram и БД Turso — напрямую, чтобы не
+Bitget/KuCoin/Bybit/Bitfinex пойдут через прокси (TronGrid, EVM-RPC, Etherscan, Telegram и БД Turso — напрямую, чтобы не
 зависеть от аптайма прокси). Не задан — обычный прямой fetch (режим локальной разработки).
 
 Через прокси идут **подписанные** запросы с вашим API-ключом (в т.ч. с правом Withdraw),

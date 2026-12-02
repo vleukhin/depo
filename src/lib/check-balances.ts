@@ -10,15 +10,19 @@ import { fetchNativeBalance, fetchUsdtBalance as fetchEvmUsdtBalance } from "@/l
 import { fetchCoinBalanceMicro as fetchKucoinCoin } from "@/lib/kucoin";
 import { fetchCoinBalanceMicro as fetchBitgetCoin } from "@/lib/bitget";
 import { fetchCoinBalanceMicro as fetchBybitCoin } from "@/lib/bybit";
+import { fetchCoinBalanceMicro as fetchBitfinexCoin } from "@/lib/bitfinex";
 import type { Chain, CheckBalancesResult, Exchange, ExchangeAccount } from "@/types";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-type ExchangeFetcher = (coin: string, account: ExchangeAccount) => Promise<number>;
+// `chain` нужен биржам, у которых одна монета в разных сетях — разные балансы
+// (Bitfinex: ETH и ARBETH); остальные его игнорируют.
+type ExchangeFetcher = (coin: string, account: ExchangeAccount, chain: Chain) => Promise<number>;
 const EXCHANGE_FETCHERS: Record<Exchange, ExchangeFetcher> = {
   KuCoin: fetchKucoinCoin,
   Bitget: fetchBitgetCoin,
   Bybit: fetchBybitCoin,
+  Bitfinex: fetchBitfinexCoin,
 };
 
 /**
@@ -71,12 +75,13 @@ export async function checkAllBalances(): Promise<CheckBalancesResult> {
     await sleep(walletPause(chain));
   }
 
-  // Биржи: USDT и нативная монета сети записи через приватный API (KuCoin/Bitget/Bybit).
+  // Биржи: USDT и нативная монета сети записи через приватный API
+  // (KuCoin/Bitget/Bybit/Bitfinex).
   for (const { id, name, chain, exchange, exchange_account } of await listExchangePlacements()) {
     try {
       const fetchCoin = EXCHANGE_FETCHERS[exchange];
-      const usdt = await fetchCoin("USDT", exchange_account);
-      const native = await fetchCoin(CHAIN_META[chain].native, exchange_account);
+      const usdt = await fetchCoin("USDT", exchange_account, chain);
+      const native = await fetchCoin(CHAIN_META[chain].native, exchange_account, chain);
       await updateBalancesFromChain(id, usdt, native);
       result.checked++;
     } catch (err) {
