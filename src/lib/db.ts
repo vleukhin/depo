@@ -1,6 +1,6 @@
 import { createClient, type Client } from "@libsql/client";
 import { join } from "node:path";
-import { CHAINS, EXCHANGES, PLACEMENT_ICONS } from "@/types";
+import { CHAINS, EXCHANGE_ACCOUNTS, EXCHANGES, PLACEMENT_ICONS } from "@/types";
 
 // Клиент libSQL. В проде — Turso (TURSO_DATABASE_URL + TURSO_AUTH_TOKEN),
 // в разработке — локальный файл SQLite (file:./data/depo.db).
@@ -84,7 +84,7 @@ async function migrate(db: Client) {
     db,
     "placements",
     "exchange_account",
-    "TEXT CHECK (exchange_account IS NULL OR exchange_account IN ('spot','main'))",
+    `TEXT ${ACCOUNT_CHECK}`,
     { backfillFromId: false },
   );
   // Иконка записи (выбирается вручную), NULL — без иконки.
@@ -137,12 +137,14 @@ async function migrate(db: Client) {
     "INSERT OR IGNORE INTO native_snapshots (date, chain, amount) " +
       "SELECT date, 'tron', trx_amount FROM trx_snapshots",
   );
-  // Новая сеть в CHAINS (последней — Arbitrum), биржа в EXCHANGES или иконка в
-  // PLACEMENT_ICONS (последней — Bitfinex): CHECK по колонке устарел. Идёт последним,
-  // когда все колонки placements уже на месте.
+  // Новая сеть в CHAINS (последней — Arbitrum), биржа в EXCHANGES, счёт в
+  // EXCHANGE_ACCOUNTS (последними — кошельки Bitfinex) или иконка в PLACEMENT_ICONS
+  // (последней — Bitfinex): CHECK по колонке устарел. Идёт последним, когда все
+  // колонки placements уже на месте.
   await rebuildIfCheckStale(db, "placements", placementsTable, [
     CHAIN_CHECK,
     EXCHANGE_CHECK,
+    ACCOUNT_CHECK,
     ICON_CHECK,
   ]);
   await rebuildIfCheckStale(db, "native_snapshots", nativeSnapshotsTable, [CHAIN_CHECK]);
@@ -150,7 +152,8 @@ async function migrate(db: Client) {
 
 /**
  * Пересобирает таблицу, если в её DDL нет хотя бы одного из актуальных CHECK
- * (`checks` — CHAIN_CHECK / EXCHANGE_CHECK / ICON_CHECK, собранные из списков в types.ts):
+ * (`checks` — CHAIN_CHECK / EXCHANGE_CHECK / ACCOUNT_CHECK / ICON_CHECK, собранные из
+ * списков в types.ts):
  * ALTER в SQLite констрейнт не меняет, поэтому — рецепт «новая таблица, копия
  * данных, DROP старой, RENAME новой» из документации SQLite. Порядок важен:
  * переименовывать старую таблицу нельзя, иначе SQLite перепишет на её новое имя
@@ -247,13 +250,15 @@ async function ensureColumn(
   }
 }
 
-// CHECK-констрейнты колонок chain, exchange и icon собираются из CHAINS, EXCHANGES и
-// PLACEMENT_ICONS, чтобы списки жили в одном месте. Строки сравниваются с текстом
-// схемы в sqlite_master (см. rebuildIfCheckStale), поэтому их формат менять нельзя
-// без пересборки таблиц.
+// CHECK-констрейнты колонок chain, exchange, exchange_account и icon собираются из
+// CHAINS, EXCHANGES, EXCHANGE_ACCOUNTS и PLACEMENT_ICONS, чтобы списки жили в одном
+// месте. Строки сравниваются с текстом схемы в sqlite_master (см. rebuildIfCheckStale),
+// поэтому их формат менять нельзя без пересборки таблиц. Пару «биржа — счёт» CHECK
+// не проверяет — это делает placementInput.
 const sqlList = (values: readonly string[]) => values.map((v) => `'${v}'`).join(",");
 const CHAIN_CHECK = `CHECK (chain IN (${sqlList(CHAINS)}))`;
 const EXCHANGE_CHECK = `CHECK (exchange IS NULL OR exchange IN (${sqlList(EXCHANGES)}))`;
+const ACCOUNT_CHECK = `CHECK (exchange_account IS NULL OR exchange_account IN (${sqlList(EXCHANGE_ACCOUNTS)}))`;
 const ICON_CHECK = `CHECK (icon IS NULL OR icon IN (${sqlList(PLACEMENT_ICONS)}))`;
 
 // Таблицы с колонкой chain описаны функциями от имени: та же DDL нужна для
@@ -267,7 +272,7 @@ CREATE TABLE IF NOT EXISTS ${name} (
   chain      TEXT    NOT NULL DEFAULT 'tron' ${CHAIN_CHECK},
   address    TEXT,
   exchange   TEXT    ${EXCHANGE_CHECK},
-  exchange_account TEXT CHECK (exchange_account IS NULL OR exchange_account IN ('spot','main')),
+  exchange_account TEXT ${ACCOUNT_CHECK},
   icon       TEXT    ${ICON_CHECK},
   comment    TEXT,
   sort_order INTEGER NOT NULL DEFAULT 0,

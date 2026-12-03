@@ -18,10 +18,28 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 // `chain` нужен биржам, у которых одна монета в разных сетях — разные балансы
 // (Bitfinex: ETH и ARBETH); остальные его игнорируют.
 type ExchangeFetcher = (coin: string, account: ExchangeAccount, chain: Chain) => Promise<number>;
+
+/**
+ * Фетчер биржи со счетами «спотовый/основной». Чужой счёт (кошелёк Bitfinex) сюда
+ * попадает, только если запись в БД минула placementInput, — отвечаем ошибкой, а не
+ * читаем молча основной счёт.
+ */
+function spotOrMain(
+  exchange: Exchange,
+  fetch: (coin: string, account: "spot" | "main") => Promise<number>,
+): ExchangeFetcher {
+  return (coin, account) => {
+    if (account !== "spot" && account !== "main") {
+      throw new Error(`${exchange}: нет счёта «${account}»`);
+    }
+    return fetch(coin, account);
+  };
+}
+
 const EXCHANGE_FETCHERS: Record<Exchange, ExchangeFetcher> = {
-  KuCoin: fetchKucoinCoin,
-  Bitget: fetchBitgetCoin,
-  Bybit: fetchBybitCoin,
+  KuCoin: spotOrMain("KuCoin", fetchKucoinCoin),
+  Bitget: spotOrMain("Bitget", fetchBitgetCoin),
+  Bybit: spotOrMain("Bybit", fetchBybitCoin),
   Bitfinex: fetchBitfinexCoin,
 };
 

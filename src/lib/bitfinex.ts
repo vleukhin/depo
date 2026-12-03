@@ -17,7 +17,7 @@ import type { Dispatcher } from "undici";
 
 import { decimalToMicro } from "@/lib/money";
 import { getExchangeDispatcher } from "@/lib/proxy";
-import type { Chain } from "@/types";
+import { ACCOUNTS_BY_EXCHANGE, type Chain, type ExchangeAccount } from "@/types";
 
 const BASE_URL = "https://api.bitfinex.com";
 
@@ -100,7 +100,8 @@ export async function authPost<T>(
 /**
  * Кошелёк из ответа /v2/auth/r/wallets — массив, а не объект:
  * [TYPE, CURRENCY, BALANCE, UNSETTLED_INTEREST, AVAILABLE_BALANCE, LAST_CHANGE, …].
- * Суммы — JSON-числа (float), не строки. TYPE — exchange / margin / funding.
+ * Суммы — JSON-числа (float), не строки. TYPE — exchange / margin / funding
+ * (как они соотносятся с кошельками интерфейса Bitfinex — см. selectWallets).
  */
 export type BitfinexWallet = [
   type: string,
@@ -140,30 +141,74 @@ function amountToMicro(value: number, coin: string): number {
   return decimalToMicro(String(value));
 }
 
+// Типы кошельков, которые описаны в документации /v2/auth/r/wallets.
+const DOCUMENTED_TYPES = new Set(["exchange", "margin", "funding"]);
+
+/**
+ * Строки ответа, относящиеся к кошельку Bitfinex `account` и валюте `currency`
+ * (код Bitfinex). Как кошельки из интерфейса Bitfinex выглядят в API:
+ * - Exchange — тип `exchange`;
+ * - Margin — тип `margin`, обычные валюты (`UST`);
+ * - Derivatives — тоже тип `margin`, но валюты с суффиксом F0 (`USTF0` — USDt
+ *   в деривативах; так это описано в документации перевода между кошельками);
+ * - Lending — тип `funding`;
+ * - Capital Raise — тип в документации не описан, поэтому кошелёк — всё, что
+ *   вне трёх описанных типов. Если таких строк нет совсем, API кошелёк не отдал
+ *   (или он пуст): бросаем ошибку, чтобы не затереть сумму записи нулём.
+ */
+function selectWallets(
+  wallets: BitfinexWallet[],
+  account: ExchangeAccount,
+  currency: string,
+): BitfinexWallet[] {
+  const pick = (type: string, code: string) =>
+    wallets.filter(([t, c]) => t === type && c === code);
+  switch (account) {
+    case "exchange":
+      return pick("exchange", currency);
+    case "margin":
+      return pick("margin", currency);
+    case "derivatives":
+      return pick("margin", `${currency}F0`);
+    case "lending":
+      return pick("funding", currency);
+    case "capital_raise": {
+      const own = wallets.filter(([t]) => !DOCUMENTED_TYPES.has(t));
+      if (own.length === 0) {
+        throw new Error("Bitfinex: API не отдал кошелёк Capital Raise");
+      }
+      return own.filter(([, c]) => c === currency);
+    }
+    default:
+      throw new Error(`Bitfinex: нет счёта «${account}» — выберите кошелёк Bitfinex`);
+  }
+}
+
 /**
  * Баланс произвольной монеты (тикер приложения: USDT, TRX, ETH…) в кошельке
- * указанного типа, в целых micro-единицах (монета × 1 000 000). Если такого
- * кошелька нет — 0.
+ * Bitfinex `account`, в целых micro-единицах (монета × 1 000 000). Если монеты в
+ * кошельке нет — 0.
  *
- * `spot` — кошелёк Exchange: `AVAILABLE_BALANCE` (без заблокированного в ордерах —
- * как `available` у KuCoin/Bitget); если Bitfinex не посчитал доступное (null) —
- * `BALANCE`. `main` — кошелёк Funding: `BALANCE`. Funding у Bitfinex — кошелёк
- * маржинального кредитования, и `AVAILABLE_BALANCE` там не включает выданное в
- * займы и выставленное в предложения — а эти средства по-прежнему свои и вернутся
- * по окончании займа, сверка не должна видеть в них недостачу.
+ * Exchange — `AVAILABLE_BALANCE` (без заблокированного в ордерах — как спотовый
+ * `available` у KuCoin/Bitget); если Bitfinex не посчитал доступное (null) —
+ * `BALANCE`. Остальные кошельки — `BALANCE`: в Lending `AVAILABLE_BALANCE` не
+ * включает выданное в займы, в Margin/Derivatives — обеспечение позиций, а эти
+ * средства по-прежнему свои, и сверка не должна видеть в них недостачу.
  */
 export async function fetchCoinBalanceMicro(
   coin: string,
-  account: "spot" | "main",
+  account: ExchangeAccount,
   chain: Chain,
 ): Promise<number> {
-  const type = account === "spot" ? "exchange" : "funding";
-  const currency = bitfinexCurrency(coin, chain);
+  if (!ACCOUNTS_BY_EXCHANGE.Bitfinex.includes(account)) {
+    throw new Error(`Bitfinex: нет счёта «${account}» — выберите кошелёк Bitfinex`);
+  }
   const wallets = await fetchWallets();
-  return wallets
-    .filter(([t, c]) => t === type && c === currency)
-    .reduce((sum, [, , balance, , available]) => {
-      const amount = account === "spot" ? (available ?? balance) : balance;
+  return selectWallets(wallets, account, bitfinexCurrency(coin, chain)).reduce(
+    (sum, [, , balance, , available]) => {
+      const amount = account === "exchange" ? (available ?? balance) : balance;
       return sum + amountToMicro(amount, coin);
-    }, 0);
+    },
+    0,
+  );
 }

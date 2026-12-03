@@ -26,8 +26,8 @@ import { useCreatePlacement, useUpdatePlacement } from "@/hooks/usePlacements";
 import { useTags } from "@/hooks/useTags";
 import { TagToggle } from "@/components/TagBadge";
 import {
+  ACCOUNTS_BY_EXCHANGE,
   CHAINS,
-  EXCHANGE_ACCOUNTS,
   EXCHANGES,
   type Chain,
   type Exchange,
@@ -48,10 +48,16 @@ const KIND_LABELS: Record<PlacementKind, string> = {
   exchange: "Биржа",
 };
 
-// Подписи типов счёта на бирже; используются и в таблице раздела.
+// Подписи типов счёта на бирже; используются и в таблице раздела. Кошельки
+// Bitfinex названы так же, как в интерфейсе Bitfinex, — по ним их и узнают.
 export const ACCOUNT_LABELS: Record<ExchangeAccount, string> = {
   spot: "Спотовый",
   main: "Основной",
+  exchange: "Exchange",
+  margin: "Margin",
+  lending: "Lending",
+  capital_raise: "Capital Raise",
+  derivatives: "Derivatives",
 };
 
 export function PlacementForm({
@@ -182,9 +188,15 @@ export function PlacementForm({
             <Label>Биржа</Label>
             <Select
               value={exchange ?? ""}
-              onValueChange={(v) =>
-                setValue("exchange", v as Exchange, { shouldValidate: true })
-              }
+              onValueChange={(v) => {
+                const next = v as Exchange;
+                setValue("exchange", next, { shouldValidate: true });
+                // У новой биржи может не быть выбранного счёта (кошельки Bitfinex
+                // против «спотовый/основной») — сбрасываем, а не шлём чужой.
+                if (exchangeAccount && !ACCOUNTS_BY_EXCHANGE[next].includes(exchangeAccount)) {
+                  setValue("exchange_account", null);
+                }
+              }}
             >
               <SelectTrigger className="w-full">
                 <SelectValue placeholder="Выберите биржу" />
@@ -208,12 +220,13 @@ export function PlacementForm({
               onValueChange={(v) =>
                 setValue("exchange_account", v as ExchangeAccount, { shouldValidate: true })
               }
+              disabled={!exchange}
             >
               <SelectTrigger className="w-full">
-                <SelectValue placeholder="Выберите счёт" />
+                <SelectValue placeholder={exchange ? "Выберите счёт" : "Сначала биржа"} />
               </SelectTrigger>
               <SelectContent>
-                {EXCHANGE_ACCOUNTS.map((a) => (
+                {(exchange ? ACCOUNTS_BY_EXCHANGE[exchange] : []).map((a) => (
                   <SelectItem key={a} value={a}>
                     {ACCOUNT_LABELS[a]}
                   </SelectItem>

@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CHAIN_META, isChainAddress } from "@/lib/chains";
 import {
+  ACCOUNTS_BY_EXCHANGE,
   BANDWIDTH_DURATIONS,
   CHAINS,
   EXCHANGE_ACCOUNTS,
@@ -73,6 +74,13 @@ export const placementInput = z
       }
       if (!v.exchange_account) {
         ctx.addIssue({ code: "custom", path: ["exchange_account"], message: "Выберите тип счёта" });
+      } else if (v.exchange && !ACCOUNTS_BY_EXCHANGE[v.exchange].includes(v.exchange_account)) {
+        // Иначе проверка балансов не найдёт такого счёта на бирже.
+        ctx.addIssue({
+          code: "custom",
+          path: ["exchange_account"],
+          message: `У ${v.exchange} нет такого счёта`,
+        });
       }
     }
     // Адрес необязателен, но заполненный обязан подходить выбранной сети:
