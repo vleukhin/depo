@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { CHAINS } from "@/types";
 
-// Пересборка placements с устаревшим CHECK по биржам и иконкам (добавление Bybit).
+// Пересборка placements с устаревшим CHECK по биржам, счетам и иконкам (добавление
+// Bybit, затем Bitfinex с его кошельками).
 // БД заводится в форме прода «до Bybit»: CHECK по сетям уже актуален, а колонки
 // exchange и icon добавлялись через ALTER со старыми списками. Затем её открывает
 // getClient(), который гоняет SCHEMA и migrate().
@@ -110,15 +111,22 @@ describe("миграция CHECK по биржам и иконкам", () => {
     expect(await scalar("SELECT id FROM placements WHERE exchange = 'Bybit'")).toBe(5);
   });
 
-  it("принимает биржу Bitfinex и иконку bitfinex", async () => {
+  it("принимает биржу Bitfinex, её кошельки и иконку bitfinex", async () => {
+    // в старом CHECK exchange_account были только 'spot' и 'main'
     await db.execute(
       "INSERT INTO placements (name, kind, chain, exchange, exchange_account, icon) " +
-        "VALUES ('Bitfinex спот', 'exchange', 'tron', 'Bitfinex', 'spot', 'bitfinex')",
+        "VALUES ('Bitfinex деривативы', 'exchange', 'tron', 'Bitfinex', 'derivatives', 'bitfinex')",
     );
     expect(await scalar("SELECT id FROM placements WHERE exchange = 'Bitfinex'")).toBe(6);
+    await db.execute(
+      "UPDATE placements SET exchange_account = 'capital_raise' WHERE exchange = 'Bitfinex'",
+    );
   });
 
-  it("по-прежнему отвергает неизвестные биржу и иконку", async () => {
+  it("по-прежнему отвергает неизвестные биржу, счёт и иконку", async () => {
+    await expect(
+      db.execute("INSERT INTO placements (name, kind, exchange_account) VALUES ('x', 'exchange', 'futures')"),
+    ).rejects.toThrow(/CHECK/);
     await expect(
       db.execute("INSERT INTO placements (name, kind, exchange) VALUES ('x', 'exchange', 'Binance')"),
     ).rejects.toThrow(/CHECK/);

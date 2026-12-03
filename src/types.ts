@@ -13,13 +13,33 @@ export type Chain = (typeof CHAINS)[number];
 // Сети с EVM-совместимым RPC (всё, кроме TRON).
 export type EvmChain = Exclude<Chain, "tron">;
 
-// Биржи и иконки: из этих списков собираются CHECK-констрейнты placements.exchange
-// и placements.icon (lib/db.ts) — новая запись пересобирает таблицу в migrate().
+// Биржи, счета и иконки: из этих списков собираются CHECK-констрейнты
+// placements.exchange, placements.exchange_account и placements.icon (lib/db.ts) —
+// новая запись пересобирает таблицу в migrate().
 export const EXCHANGES = ["KuCoin", "Bitget", "Bybit", "Bitfinex"] as const;
 export type Exchange = (typeof EXCHANGES)[number];
 
-export const EXCHANGE_ACCOUNTS = ["spot", "main"] as const;
+// Все счета всех бирж: «спотовый/основной» у KuCoin/Bitget/Bybit плюс кошельки
+// Bitfinex под их собственными именами. Какой биржи какой — ACCOUNTS_BY_EXCHANGE.
+export const EXCHANGE_ACCOUNTS = [
+  "spot",
+  "main",
+  "exchange",
+  "margin",
+  "lending",
+  "capital_raise",
+  "derivatives",
+] as const;
 export type ExchangeAccount = (typeof EXCHANGE_ACCOUNTS)[number];
+
+// Счета каждой биржи; пару «биржа — счёт» проверяет placementInput (lib/validate.ts),
+// форма показывает только счета выбранной биржи.
+export const ACCOUNTS_BY_EXCHANGE: Record<Exchange, readonly ExchangeAccount[]> = {
+  KuCoin: ["spot", "main"],
+  Bitget: ["spot", "main"],
+  Bybit: ["spot", "main"],
+  Bitfinex: ["exchange", "margin", "lending", "capital_raise", "derivatives"],
+};
 
 // Иконка записи — выбирается вручную в настройках. null — без иконки.
 export const PLACEMENT_ICONS = [
